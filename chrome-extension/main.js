@@ -925,8 +925,9 @@ const WorkTimeTreeList = ({tree, ordered}) => createElement(ordered ? 'ol' : 'ul
 	return createElement(
 		'li',
 		{key},
+		// 名前の長さで時間の位置がずれないよう、集計結果と同じく時間を先に出す
 		// キーが空になるのはタイトルだけ
-		`${key || '(タイトルなし)'}: ${Formats.seconds(seconds)}`,
+		`[${Formats.seconds(seconds)}] ${key || '(タイトルなし)'}`,
 		children && createElement(WorkTimeTreeList, {tree: children}),
 	);
 }));

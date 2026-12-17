@@ -26,8 +26,8 @@ test('ToDo の合計時間を押すと、日別内訳を表示する', async () 
 	assert.equal(await dialog.locator('p').textContent(), '合計: 3時間00分00秒');
 	const days = await dialog.locator('ol li').allTextContents();
 	assert.equal(days.length, 2, days.join('\n'));
-	assert.match(days[0], /: 1時間00分00秒$/);
-	assert.match(days[1], /: 2時間00分00秒$/);
+	assert.match(days[0], /^\[1時間00分00秒\] /);
+	assert.match(days[1], /^\[2時間00分00秒\] /);
 	assert.deepEqual(errors, []);
 });
 
