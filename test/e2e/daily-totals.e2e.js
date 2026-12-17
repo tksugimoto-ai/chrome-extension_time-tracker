@@ -35,16 +35,16 @@ test('日ごとの合計で、各日の勤務時間と分類・タイトルご�
 	assert.equal(await dialog.locator('h3').textContent(), '日ごとの勤務時間');
 	assert.equal(await dialog.locator('p').textContent(), '合計: 3時間30分00秒');
 	assert.equal(days.length, 2, days.join('\n'));
-	assert.match(days[0][0], /: 1時間30分00秒$/);
-	assert.deepEqual(days[0].slice(1), ['開発: 1時間00分00秒', '会議: 30分00秒']);
-	assert.match(days[1][0], /: 2時間00分00秒$/);
-	assert.deepEqual(days[1].slice(1), ['開発: 2時間00分00秒']);
+	assert.match(days[0][0], /^\[1時間30分00秒\] /);
+	assert.deepEqual(days[0].slice(1), ['[1時間00分00秒] 開発', '[30分00秒] 会議']);
+	assert.match(days[1][0], /^\[2時間00分00秒\] /);
+	assert.deepEqual(days[1].slice(1), ['[2時間00分00秒] 開発']);
 	await dialog.getByRole('button', {name: '閉じる'}).click();
 
 	// 同一タイトルで集約のときは、分類の下にタイトルごと
 	await page.getByLabel('同一タイトルで集約').check();
 	const aggregated = await openDailyTotals();
-	assert.deepEqual(aggregated[0].slice(1), ['開発: 1時間00分00秒', '(タイトルなし): 1時間00分00秒', '会議: 30分00秒', '(タイトルなし): 30分00秒']);
-	assert.deepEqual(aggregated[1].slice(1), ['開発: 2時間00分00秒', 'レビュー: 2時間00分00秒']);
+	assert.deepEqual(aggregated[0].slice(1), ['[1時間00分00秒] 開発', '[1時間00分00秒] (タイトルなし)', '[30分00秒] 会議', '[30分00秒] (タイトルなし)']);
+	assert.deepEqual(aggregated[1].slice(1), ['[2時間00分00秒] 開発', '[2時間00分00秒] レビュー']);
 	assert.deepEqual(errors, []);
 });
