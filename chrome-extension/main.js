@@ -547,6 +547,7 @@ const closeToDeadlineMs = 3 * 24 * 60 * 60 * 1000;
  * 	todoWorkTimeTatal: number;
  * 	isDuplicate: boolean;
  * 	showSubtotal: function(): void;
+ * 	onGroupChanged?: function(Todo, string | undefined): void; // グループを変えたあとに、変える前のグループを渡して呼ぶ
  * }} param0
  * @returns
  */
@@ -564,6 +565,7 @@ export const TodoRow = ({
 	todoWorkTimeTatal,
 	isDuplicate,
 	showSubtotal,
+	onGroupChanged,
 }) => {
 	const hasUrlMemo = !!todo.memo?.match(/^http[^ ]+$/);
 	const i = todos.indexOf(todo);
@@ -591,9 +593,11 @@ export const TodoRow = ({
 			{
 				value: todoGroups.includes(todo.group ?? '') ? todo.group : '',
 				onChange: e => {
+					const prevGroup = todo.group;
 					// FIXME: mutableをやめる
 					todo.group = e.target.value || undefined;
 					saveTodo();
+					onGroupChanged?.(todo, prevGroup);
 				},
 			},
 			[...todoGroups, ''].map((todoGroup, i) => {
@@ -950,6 +954,11 @@ const App = () => {
 	const [newTodoGroup, setNewTodoGroup] = useState('');
 	// 古い ToDo を表示しているグループ（グループなしは undefined）。開き直すと畳んだ状態に戻る
 	const [expandedTodoLists, setExpandedTodoLists] = useState(() => new Set());
+	/**
+	 * 直前の変更を元に戻すための表示。間違えて変えたときに、何をどう変えたかを見せて戻せるようにする
+	 * @type {[{message: string, undo: function(): void} | undefined, function(any): void]}
+	 */
+	const [undoable, setUndoable] = useState();
 
 	const {
 		allList: types,
@@ -968,6 +977,28 @@ const App = () => {
 	} = useStorageList('todo-group', {
 		defaultValue: defaultTodoGroups,
 	});
+	/**
+	 * ToDo のグループを変えたら、移動先と元に戻すボタンを出す。移動先で古い ToDo として畳まれて見失わないよう、移動先を開く
+	 * @param {Todo} todo
+	 * @param {string} [prevGroup]
+	 */
+	const onTodoGroupChanged = (todo, prevGroup) => {
+		// 一覧と同じく、グループ一覧にない名前は「(グループなし)」として扱う（開く一覧のキーはグループなしなら undefined）
+		const listKeyOf = group => todoGroups.includes(group) ? group : undefined;
+		const nameOf = group => listKeyOf(group) ?? groupNothingName;
+		const expand = group => setExpandedTodoLists(lists => new Set(lists).add(listKeyOf(group)));
+		const newGroup = todo.group;
+		expand(newGroup);
+		setUndoable({
+			message: `「${todo.type}(${todo.title || todo.memo || '-'})」を「${nameOf(prevGroup)}」から「${nameOf(newGroup)}」へ移動しました`,
+			undo: () => {
+				// FIXME: mutableをやめる
+				todo.group = prevGroup;
+				saveTodo();
+				expand(prevGroup);
+			},
+		});
+	};
 	const [newType, setNewType] = useState('');
 
 	const {
@@ -1299,6 +1330,27 @@ const App = () => {
 			),
 		),
 		createElement('h2', {}, 'ToDo'),
+		// どこまでスクロールしていても見えるよう、画面の下に固定する
+		undoable && createElement(
+			'div',
+			{
+				role: 'status',
+				className: 'undo-bar',
+			},
+			undoable.message,
+			' ',
+			createElement('button', {
+				onClick: () => {
+					undoable.undo();
+					setUndoable(undefined);
+				},
+			}, '元に戻す'),
+			' ',
+			createElement('button', {
+				title: '閉じる',
+				onClick: () => setUndoable(undefined),
+			}, '×'),
+		),
 		createElement(
 			EditModeTab, {
 				checked: isTodoEditMode,
@@ -1385,6 +1437,7 @@ const App = () => {
 										setSubtotal({title: `${type}(${title})`, total, byDate});
 										showSubtotalModalDialog();
 									},
+									onGroupChanged: onTodoGroupChanged,
 								},
 							),
 						);
