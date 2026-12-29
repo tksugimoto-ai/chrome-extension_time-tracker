@@ -36,6 +36,7 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 	await page.getByRole('button', {name: '編集モード'}).nth(1).click();
 
 	const bar = page.getByRole('status');
+	const message = bar.locator('span');
 	const row = page.locator('li', {has: page.locator('input[value="移す"]')});
 	const groupSelect = row.locator('select').first();
 	/** 「移す」が表示されている一覧の見出し。表示されていなければ null */
@@ -51,7 +52,7 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 	// A → B: 移動先が畳まれていても開いて見せる
 	await groupSelect.selectOption('B');
 	await bar.waitFor();
-	assert.equal(await bar.innerText(), '「開発(移す)」を「A」から「B」へ移動しました 元に戻す ×');
+	assert.equal(await message.innerText(), '「開発(移す)」を「A」から「B」へ移動しました');
 	assert.equal(await storedGroup(), 'B');
 	assert.equal(await shownUnder(), 'B');
 
@@ -63,7 +64,7 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 
 	// グループなしへ移して、× で閉じる（戻さない）
 	await groupSelect.selectOption('');
-	assert.equal(await bar.innerText(), '「開発(移す)」を「A」から「(グループなし)」へ移動しました 元に戻す ×');
+	assert.equal(await message.innerText(), '「開発(移す)」を「A」から「(グループなし)」へ移動しました');
 	await bar.getByRole('button', {name: '×'}).click();
 	assert.equal(await bar.count(), 0);
 	assert.equal(await storedGroup(), undefined);
@@ -88,6 +89,7 @@ test('戻すと別の変更を壊すときは「元に戻す」を出さない',
 	await page.locator('h3', {hasText: 'B'}).waitFor();
 	await page.getByRole('button', {name: '編集モード'}).nth(1).click();
 	const bar = page.getByRole('status');
+	const message = bar.locator('span');
 	const rowOf = title => page.locator('li', {has: page.locator(`input[value="${title}"]`)});
 
 	// 移動元のグループの名前を変えたら出さない（戻すと、なくなった名前のグループに入る）
@@ -105,9 +107,39 @@ test('戻すと別の変更を壊すときは「元に戻す」を出さない',
 
 	// 同じ ToDo をもう一度移したら、最後の移動を出す
 	await rowOf('x').locator('select').first().selectOption('');
-	assert.equal(await bar.innerText(), '「開発(x)」を「B」から「(グループなし)」へ移動しました 元に戻す ×');
+	assert.equal(await message.innerText(), '「開発(x)」を「B」から「(グループなし)」へ移動しました');
 	await rowOf('x').locator('select').first().selectOption('A2');
-	assert.equal(await bar.innerText(), '「開発(x)」を「(グループなし)」から「A2」へ移動しました 元に戻す ×');
+	assert.equal(await message.innerText(), '「開発(x)」を「(グループなし)」から「A2」へ移動しました');
+
+	assert.deepEqual(errors, []);
+});
+
+test('ToDo の名前が長く幅が狭くても、表示は 1 行でページの最後を隠さない', async () => {
+	const {ctx, base, errors} = await launchExtension({viewport: {width: 600, height: 600}});
+	const page = await ctx.newPage();
+	const title = '長いタイトル'.repeat(10);
+	await page.goto(`${base}/main.html`);
+	await resetStorage(page, {
+		type: [{name: '開発'}],
+		todo: [{type: '開発', title, group: 'A'}],
+		'todo-group': ['A', 'B'],
+		'setting.use-todo-group': true,
+	});
+	await page.reload();
+	await page.locator('h3', {hasText: 'B'}).waitFor();
+	await page.getByRole('button', {name: '編集モード'}).nth(1).click();
+	await page.locator('li', {has: page.locator(`input[value="${title}"]`)}).locator('select').first().selectOption('B');
+	const bar = page.getByRole('status');
+	await bar.waitFor();
+	const {barHeight, paddingBottom, buttonsVisible} = await bar.evaluate(bar => ({
+		barHeight: bar.getBoundingClientRect().height,
+		paddingBottom: parseFloat(getComputedStyle(document.body).paddingBottom),
+		buttonsVisible: [...bar.querySelectorAll('button')].every(button => button.getBoundingClientRect().right <= window.innerWidth),
+	}));
+	assert.ok(barHeight <= paddingBottom, `${barHeight} > ${paddingBottom}`);
+	assert.ok(buttonsVisible);
+	// 全文は title で見られる
+	assert.match(await bar.locator('span').getAttribute('title'), new RegExp(title));
 
 	assert.deepEqual(errors, []);
 });

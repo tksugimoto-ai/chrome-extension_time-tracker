@@ -56,12 +56,20 @@
 			bottom: 0;
 			left: 0;
 			right: 0;
+			display: flex;
+			align-items: center;
+			white-space: pre;
 			padding: 0.5em;
 			background-color: lightyellow;
 			border-top: 1px solid gray;
 		}
+		.undo-bar-message {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
 		body:has(.undo-bar) { /* 下に固定した表示でページの最後が隠れないようにする */
-			padding-bottom: 3em;
+			padding-bottom: 4em;
 		}
 	</style>
 	<script src="./lib/react@18.3.1.production.min.js"></script>

@@ -1340,7 +1340,8 @@ const App = () => {
 				role: 'status',
 				className: 'undo-bar',
 			},
-			undoable.message,
+			// 長くても 1 行に収め、ページの最後が隠れないようにする（全文は title で見られる）
+			createElement('span', {className: 'undo-bar-message', title: undoable.message}, undoable.message),
 			' ',
 			createElement('button', {
 				onClick: () => {
