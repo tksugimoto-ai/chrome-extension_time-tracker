@@ -956,7 +956,8 @@ const App = () => {
 	const [expandedTodoLists, setExpandedTodoLists] = useState(() => new Set());
 	/**
 	 * 直前の変更を元に戻すための表示。間違えて変えたときに、何をどう変えたかを見せて戻せるようにする
-	 * @type {[{message: string, undo: function(): void} | undefined, function(any): void]}
+	 * isValid が false の間（対象の ToDo を消した・その後に変えたなど）は、戻すと別の状態を壊すので出さない
+	 * @type {[{message: string, undo: function(): void, isValid: function({todos: Todo[], todoGroups: string[]}): boolean} | undefined, function(any): void]}
 	 */
 	const [undoable, setUndoable] = useState();
 
@@ -985,18 +986,20 @@ const App = () => {
 	const onTodoGroupChanged = (todo, prevGroup) => {
 		// 一覧と同じく、グループ一覧にない名前は「(グループなし)」として扱う（開く一覧のキーはグループなしなら undefined）
 		const listKeyOf = group => todoGroups.includes(group) ? group : undefined;
-		const nameOf = group => listKeyOf(group) ?? groupNothingName;
-		const expand = group => setExpandedTodoLists(lists => new Set(lists).add(listKeyOf(group)));
-		const newGroup = todo.group;
-		expand(newGroup);
+		const nameOf = group => group ?? groupNothingName;
+		const expand = listKey => setExpandedTodoLists(lists => new Set(lists).add(listKey));
+		const [from, to] = [listKeyOf(prevGroup), todo.group];
+		expand(to);
 		setUndoable({
-			message: `「${todo.type}(${todo.title || todo.memo || '-'})」を「${nameOf(prevGroup)}」から「${nameOf(newGroup)}」へ移動しました`,
+			message: `「${todo.type}(${todo.title || todo.memo || '-'})」を「${nameOf(from)}」から「${nameOf(to)}」へ移動しました`,
 			undo: () => {
 				// FIXME: mutableをやめる
-				todo.group = prevGroup;
+				todo.group = from;
 				saveTodo();
-				expand(prevGroup);
+				expand(from);
 			},
+			// 移動元のグループの削除・名前変更や、ToDo の削除・移動のし直しのあとは戻さない
+			isValid: ({todos, todoGroups}) => todos.includes(todo) && todo.group === to && (from === undefined || todoGroups.includes(from)),
 		});
 	};
 	const [newType, setNewType] = useState('');
@@ -1331,7 +1334,7 @@ const App = () => {
 		),
 		createElement('h2', {}, 'ToDo'),
 		// どこまでスクロールしていても見えるよう、画面の下に固定する
-		undoable && createElement(
+		undoable?.isValid({todos, todoGroups}) && createElement(
 			'div',
 			{
 				role: 'status',

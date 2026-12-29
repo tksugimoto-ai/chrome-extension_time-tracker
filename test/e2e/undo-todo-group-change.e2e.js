@@ -71,3 +71,43 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 
 	assert.deepEqual(errors, []);
 });
+
+test('戻すと別の変更を壊すときは「元に戻す」を出さない', async () => {
+	const {ctx, base, errors} = await launchExtension();
+	const page = await ctx.newPage();
+	let promptAnswer = '';
+	page.on('dialog', d => d.type() === 'prompt' ? d.accept(promptAnswer) : d.accept());
+	await page.goto(`${base}/main.html`);
+	await resetStorage(page, {
+		type: [{name: '開発'}],
+		todo: [{type: '開発', title: 'x', group: 'A'}, {type: '開発', title: 'y', group: 'A'}],
+		'todo-group': ['A', 'B'],
+		'setting.use-todo-group': true,
+	});
+	await page.reload();
+	await page.locator('h3', {hasText: 'B'}).waitFor();
+	await page.getByRole('button', {name: '編集モード'}).nth(1).click();
+	const bar = page.getByRole('status');
+	const rowOf = title => page.locator('li', {has: page.locator(`input[value="${title}"]`)});
+
+	// 移動元のグループの名前を変えたら出さない（戻すと、なくなった名前のグループに入る）
+	await rowOf('x').locator('select').first().selectOption('B');
+	await bar.waitFor();
+	promptAnswer = 'A2';
+	await page.locator('h3', {hasText: 'A'}).getByRole('button', {name: '名前変更'}).click();
+	await bar.waitFor({state: 'detached'});
+
+	// 移した ToDo を消したら出さない
+	await rowOf('y').locator('select').first().selectOption('B');
+	await bar.waitFor();
+	await rowOf('y').getByRole('button', {name: '削除'}).click();
+	await bar.waitFor({state: 'detached'});
+
+	// 同じ ToDo をもう一度移したら、最後の移動を出す
+	await rowOf('x').locator('select').first().selectOption('');
+	assert.equal(await bar.innerText(), '「開発(x)」を「B」から「(グループなし)」へ移動しました 元に戻す ×');
+	await rowOf('x').locator('select').first().selectOption('A2');
+	assert.equal(await bar.innerText(), '「開発(x)」を「(グループなし)」から「A2」へ移動しました 元に戻す ×');
+
+	assert.deepEqual(errors, []);
+});
