@@ -530,7 +530,7 @@ export const EditTimeForm = ({
 
 /**
  * url をすでに開いているタブがあれば、そのタブとウィンドウを前面に出す。なければ新しいタブで開く
- * （background.js の open_or_focus と同じ動き。こちらは任意の URL なので、match pattern の tabs.query({url}) ではなく完全一致で探す）
+ * （background.js の open_or_focus と同じような動き。こちらは任意の URL なので、match pattern の tabs.query({url}) ではなく完全一致で探す）
  * タブの URL と完全一致で比べるので、url は正規化しておく（a 要素の href など）
  * @param {string} url
  */
