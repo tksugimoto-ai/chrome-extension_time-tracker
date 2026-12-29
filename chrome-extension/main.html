@@ -62,11 +62,13 @@
 		.sticky {
 			position: sticky;
 			top: 0;
+			z-index: 1; /* content-visibility の ToDo の行より手前に描く */
 			background-color: white;
 		}
 		.undo-bar {
 			position: fixed;
 			bottom: 0;
+			z-index: 1; /* content-visibility の ToDo の行より手前に描く */
 			left: 0;
 			right: 0;
 			display: flex;
