@@ -588,6 +588,9 @@ const openTabUrls = (() => {
 				changedWhileQuerying = false;
 				urls = new Set((await chrome.tabs.query({})).map(tab => tab.url));
 			} while (changedWhileQuerying);
+		} catch (e) {
+			// 途中で失敗しても、それまでに取れた一覧は表示に使う
+			console.warn(e);
 		} finally {
 			// 取得に失敗しても、次のイベントで取り直せるようにする
 			querying = false;
