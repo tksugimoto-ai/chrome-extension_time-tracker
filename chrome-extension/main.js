@@ -993,8 +993,9 @@ const App = () => {
 		setUndoable({
 			message: `「${todo.type}(${todo.title || todo.memo || '-'})」を「${nameOf(from)}」から「${nameOf(to)}」へ移動しました`,
 			undo: () => {
+				// グループ一覧にない名前も、あとでそのグループを作り直したときに戻れるよう、そのまま戻す
 				// FIXME: mutableをやめる
-				todo.group = from;
+				todo.group = prevGroup;
 				saveTodo();
 				expand(from);
 			},

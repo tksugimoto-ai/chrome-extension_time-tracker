@@ -114,6 +114,29 @@ test('戻すと別の変更を壊すときは「元に戻す」を出さない',
 	assert.deepEqual(errors, []);
 });
 
+test('グループ一覧にない名前のグループも、そのまま戻す', async () => {
+	const {ctx, base, errors} = await launchExtension();
+	const page = await ctx.newPage();
+	await page.goto(`${base}/main.html`);
+	// 以前に消したグループ「X」を持つ ToDo（「(グループなし)」に表示される）
+	await resetStorage(page, {
+		type: [{name: '開発'}],
+		todo: [{type: '開発', title: 'x', group: 'X'}],
+		'todo-group': ['A', 'B'],
+		'setting.use-todo-group': true,
+	});
+	await page.reload();
+	await page.locator('h3', {hasText: 'B'}).waitFor();
+	await page.getByRole('button', {name: '編集モード'}).nth(1).click();
+	const bar = page.getByRole('status');
+	await page.locator('li', {has: page.locator('input[value="x"]')}).locator('select').first().selectOption('A');
+	assert.equal(await bar.locator('span').innerText(), '「開発(x)」を「(グループなし)」から「A」へ移動しました');
+	await bar.getByRole('button', {name: '元に戻す'}).click();
+	assert.equal((await readStorage(page)).todo[0].group, 'X');
+
+	assert.deepEqual(errors, []);
+});
+
 test('ToDo の名前が長く幅が狭くても、表示は 1 行でページの最後を隠さない', async () => {
 	const {ctx, base, errors} = await launchExtension({viewport: {width: 600, height: 600}});
 	const page = await ctx.newPage();
