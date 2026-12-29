@@ -539,10 +539,9 @@ const focusOrOpenTab = async url => {
 	const tab = (await chrome.tabs.query({})).find(tab => tab.url === url);
 	if (tab) {
 		try {
-			await Promise.all([
-				chrome.tabs.update(tab.id, {active: true}),
-				chrome.windows.update(tab.windowId, {focused: true}),
-			]);
+			await chrome.tabs.update(tab.id, {active: true});
+			// ここまで成功したら新しいタブは開かない。ウィンドウを前面に出せなくても、切り替えは済んでいる
+			chrome.windows.update(tab.windowId, {focused: true}).catch(console.warn);
 			return;
 		} catch (e) {
 			// 探した後にタブが閉じられた、タブのドラッグ中で切り替えられない、など。クリックしても何も起きないことがないよう、新しいタブで開く
