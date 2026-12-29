@@ -29,6 +29,7 @@ const {
 	useEffect,
 	useMemo,
 	useReducer,
+	useSyncExternalStore,
 	memo,
 } = React;
 
@@ -528,6 +529,131 @@ export const EditTimeForm = ({
 	);
 };
 
+/**
+ * url をすでに開いているタブがあれば、そのタブとウィンドウを前面に出す。なければ新しいタブで開く
+ * （background.js の open_or_focus と同じような動き。こちらは任意の URL なので、match pattern の tabs.query({url}) ではなく完全一致で探す）
+ * タブの URL と完全一致で比べるので、url は正規化しておく（a 要素の href など）
+ * @param {string} url
+ */
+const focusOrOpenTab = async url => {
+	// tab.url を読むには "tabs" 権限が要る
+	const tab = (await chrome.tabs.query({})).find(tab => tab.url === url);
+	if (tab) {
+		try {
+			await chrome.tabs.update(tab.id, {active: true});
+			// ここまで成功したら新しいタブは開かない。ウィンドウを前面に出せなくても、切り替えは済んでいる
+			chrome.windows.update(tab.windowId, {focused: true}).catch(console.warn);
+			return;
+		} catch (e) {
+			// 探した後にタブが閉じられた、タブのドラッグ中で切り替えられない、など。クリックしても何も起きないことがないよう、新しいタブで開く
+			console.warn(e);
+		}
+	}
+	window.open(url, '_blank', 'noopener');
+};
+
+/**
+ * メモの URL のリンクのクリック。開いているタブがあれば切り替える
+ * @param {React.MouseEvent<HTMLAnchorElement>} e
+ */
+const onMemoLinkClick = e => {
+	// Ctrl・Shift などを押しながらのクリックは、ブラウザーの動き（新しいタブ・ウィンドウで開く）のままにする
+	if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+	e.preventDefault();
+	// href 属性ではなく、正規化された URL (例: ホスト名が小文字、末尾の / あり) を渡す
+	focusOrOpenTab(e.currentTarget.href);
+};
+
+/**
+ * 開いているタブの URL の一覧。タブが開く・閉じる・URL が変わるたびに取り直し、使っている部品に知らせる（useSyncExternalStore 用）
+ * どの部品も使わないページでは何もしないよう、最初に使われたときに取得とイベントの登録をする
+ */
+const openTabUrls = (() => {
+	/** @type {Set<string | undefined>} */
+	let urls = new Set();
+	/** @type {Set<function(): void>} */
+	const listeners = new Set();
+	let started = false;
+	let querying = false;
+	let changedWhileQuerying = false;
+	// ウィンドウを閉じたときなど、イベントが続けて来ても取得は 1 つずつにする（古い結果で上書きしないように）
+	const refresh = async () => {
+		if (querying) {
+			changedWhileQuerying = true;
+			return;
+		}
+		querying = true;
+		try {
+			do {
+				changedWhileQuerying = false;
+				urls = new Set((await chrome.tabs.query({})).map(tab => tab.url));
+			} while (changedWhileQuerying);
+		} catch (e) {
+			// 途中で失敗しても、それまでに取れた一覧は表示に使う
+			console.warn(e);
+		} finally {
+			// 取得に失敗しても、次のイベントで取り直せるようにする
+			querying = false;
+		}
+		listeners.forEach(listener => listener());
+	};
+	const start = () => {
+		started = true;
+		[chrome.tabs.onCreated, chrome.tabs.onRemoved, chrome.tabs.onReplaced].forEach(event => event.addListener(refresh));
+		chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+			if (changeInfo.url !== undefined) refresh();
+		});
+		refresh();
+	};
+	return {
+		/** @param {function(): void} listener */
+		subscribe: listener => {
+			if (!started) start();
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		},
+		/** @param {string} url */
+		has: url => urls.has(url),
+	};
+})();
+
+/**
+ * タブの URL と比べられるように正規化する（a 要素の href と同じ形）。URL として読めなければそのまま
+ * @param {string} url
+ */
+const normalizeUrl = url => {
+	try {
+		return new URL(url).href;
+	} catch {
+		return url;
+	}
+};
+
+/**
+ * メモの URL のリンク。その URL のタブが開いていれば印を付ける
+ * @param {{
+ * 	url: string;
+ * 	text: string;
+ * }} param0
+ */
+const MemoLink = ({url, text}) => {
+	const href = normalizeUrl(url);
+	const isOpen = useSyncExternalStore(openTabUrls.subscribe, () => openTabUrls.has(href));
+	return createElement(
+		React.Fragment,
+		{},
+		createElement('a', {
+			href,
+			target: '_blank',
+			onClick: onMemoLinkClick,
+		}, text),
+		isOpen && createElement('span', {
+			className: 'open-tab',
+			title: 'この URL のタブが開いています（リンクのクリックで切り替えます）',
+		}, 'タブあり'),
+	);
+};
+
 const groupNothingName = '(グループなし)';
 /** 期限がこれより近い ToDo を「期限が近い」とする */
 const closeToDeadlineMs = 3 * 24 * 60 * 60 * 1000;
@@ -689,14 +815,10 @@ export const TodoRow = ({
 				},
 			},
 		) : (
-			hasUrlMemo ? createElement(
-				'a',
-				{
-					href: todo.memo,
-					target: '_blank',
-				},
-				`(${todo.title || todo.memo})`, // TODO: 区切り()がリンクになって統一感がない問題に対応≒区切りを()から変更
-			) : `(${todo.title || '-'})`
+			hasUrlMemo ? createElement(MemoLink, {
+				url: todo.memo,
+				text: `(${todo.title || todo.memo})`, // TODO: 区切り()がリンクになって統一感がない問題に対応≒区切りを()から変更
+			}) : `(${todo.title || '-'})`
 		),
 		isTodoEditMode ? createElement(
 			LazyInput,
