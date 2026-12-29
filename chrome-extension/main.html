@@ -50,6 +50,7 @@
 		/* 画面外の ToDo の行はレイアウトを省き、編集モードへの切り替えなどを軽くする */
 		ul.todo-list > li {
 			content-visibility: auto;
+			overflow-clip-margin: 3em; /* paint containment で、行の外に描くリストのマーカーが切れないようにする */
 			contain-intrinsic-size: auto 2em; /* 1 行の ToDo の高さ（折り返すと高くなるが、一度表示した行は実際の高さを覚える） */
 		}
 		.duplicate-todo {
