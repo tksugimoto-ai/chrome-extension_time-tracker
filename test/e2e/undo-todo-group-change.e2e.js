@@ -3,8 +3,8 @@
 //   - 「元に戻す」で元のグループへ戻し、「×」では戻さずに閉じる
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {launchExtension, resetStorage} from './extension.js';
-import {recordKeyOf as monthKey} from '../../chrome-extension/record-storage.js';
+import {launchExtension, readStorage, resetStorage} from './extension.js';
+import {groupRecordsByKey} from '../../chrome-extension/record-storage.js';
 
 test('ToDo のグループの変更を元に戻せる', async () => {
 	const {ctx, base, errors} = await launchExtension();
@@ -24,8 +24,8 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 		],
 		'todo-group': ['A', 'B'],
 		'setting.use-todo-group': true,
+		...Object.fromEntries(groupRecordsByKey(records)),
 	};
-	for (const r of records) (items[monthKey(r.start)] ??= []).push(r);
 
 	const page = await ctx.newPage();
 	await page.goto(`${base}/main.html`);
@@ -43,7 +43,7 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 		const input = [...document.querySelectorAll('input')].find(input => input.value === '移す');
 		return input?.closest('ul').previousElementSibling.firstChild.textContent ?? null;
 	});
-	const storedGroup = async () => (await page.evaluate(() => chrome.storage.local.get('todo'))).todo[0].group;
+	const storedGroup = async () => (await readStorage(page)).todo[0].group;
 
 	assert.equal(await bar.count(), 0);
 	assert.equal(await shownUnder(), 'A');
