@@ -576,6 +576,8 @@ const openTabUrls = (() => {
 	let started = false;
 	let querying = false;
 	let changedWhileQuerying = false;
+	/** getSnapshot で返す一覧。中身が変わったときだけ差し替え、読む部品（App 全体）を無駄に描き直さない */
+	let snapshot = urls;
 	// ウィンドウを閉じたときなど、イベントが続けて来ても取得は 1 つずつにする（古い結果で上書きしないように）
 	const refresh = async () => {
 		if (querying) {
@@ -586,9 +588,7 @@ const openTabUrls = (() => {
 		try {
 			do {
 				changedWhileQuerying = false;
-				const next = new Set((await chrome.tabs.query({})).map(tab => tab.url));
-				// 一覧が変わらなければ同じ Set のままにし、getSnapshot で読む部品（App 全体）を描き直さない
-				if (next.size !== urls.size || [...next].some(url => !urls.has(url))) urls = next;
+				urls = new Set((await chrome.tabs.query({})).map(tab => tab.url));
 			} while (changedWhileQuerying);
 		} catch (e) {
 			// 途中で失敗しても、それまでに取れた一覧は表示に使う
@@ -597,6 +597,7 @@ const openTabUrls = (() => {
 			// 取得に失敗しても、次のイベントで取り直せるようにする
 			querying = false;
 		}
+		if (urls.size !== snapshot.size || [...urls].some(url => !snapshot.has(url))) snapshot = urls;
 		listeners.forEach(listener => listener());
 	};
 	const start = () => {
@@ -608,8 +609,8 @@ const openTabUrls = (() => {
 		refresh();
 	};
 	return {
-		/** 一覧が変わるたびに別のオブジェクトになる（useSyncExternalStore の getSnapshot 用） */
-		getSnapshot: () => urls,
+		/** 一覧が変わったときだけ別のオブジェクトになる（useSyncExternalStore の getSnapshot 用） */
+		getSnapshot: () => snapshot,
 		/** @param {function(): void} listener */
 		subscribe: listener => {
 			if (!started) start();
