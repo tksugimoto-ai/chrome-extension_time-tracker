@@ -302,7 +302,7 @@ export const LazyInput = ({
  * @param {{
  * 	value: string;
  * 	options: {value: string, label: string}[];
- * } & Object<string, any>} param0 そのほかは select にそのまま渡す
+ * } & Object<string, any>} param0 そのほかは select にそのまま渡す（onFocus・onMouseDown はこの部品が使うので渡せない）
  */
 const LazySelect = ({
 	value,
@@ -745,7 +745,7 @@ export const TodoRow = ({
 		usingTodoGroup && createElement(
 			LazySelect,
 			{
-				value: todo.group && todoGroups.includes(todo.group) ? todo.group : '',
+				value: todoGroups.includes(todo.group ?? '') ? todo.group : '',
 				options: [...todoGroups, ''].map(todoGroup => ({value: todoGroup, label: todoGroup || groupNothingName})),
 				onChange: e => {
 					const prevGroup = todo.group;
