@@ -103,3 +103,48 @@ test('開いているタブがあるリンクに印が付き、タブの開閉�
 
 	assert.deepEqual(errors, []);
 });
+
+test('表示中のタブの ToDo に印が付き、行が目立つ。タブの切り替え・別ウィンドウでも変わる', async () => {
+	const origin = await startServer();
+	const {ctx, base, errors} = await launchExtension();
+	const tabA = await ctx.newPage();
+	await tabA.goto(`${origin}/a`);
+	const tabB = await ctx.newPage();
+	await tabB.goto(`${origin}/b`);
+	const page = await ctx.newPage();
+	await page.goto(`${base}/main.html`);
+	await resetStorage(page, {
+		type: [{name: '開発'}],
+		todo: [
+			{type: '開発', title: 'A', memo: `${origin}/a`},
+			{type: '開発', title: 'B', memo: `${origin}/b`},
+			{type: '開発', title: 'C', memo: `${origin}/c`},
+		],
+	});
+	await page.reload();
+	// リンクの文字 → 印の文字 (印なしは null) と、行に枠があるか
+	await page.evaluate(() => window.readMarks = () => Object.fromEntries([...document.querySelectorAll('li:has(a)')]
+		.map(li => [li.querySelector('a').innerText, [li.querySelector('.open-tab')?.innerText ?? null, getComputedStyle(li).outlineStyle !== 'none']])));
+	const waitMarks = async expected => {
+		await page.waitForFunction(expected => JSON.stringify(window.readMarks()) === expected, JSON.stringify(expected), {polling: 100, timeout: 5000})
+			.catch(() => {});
+		assert.deepEqual(await page.evaluate(() => window.readMarks()), expected);
+	};
+	// 拡張のページが表示中のタブ
+	await waitMarks({'(A)': ['タブあり', false], '(B)': ['タブあり', false], '(C)': [null, false]});
+
+	// 同じウィンドウで別のタブに切り替える（拡張のページは裏に回っても表示を更新する）
+	await tabA.bringToFront();
+	await waitMarks({'(A)': ['表示中', true], '(B)': ['タブあり', false], '(C)': [null, false]});
+	await tabB.bringToFront();
+	await waitMarks({'(A)': ['タブあり', false], '(B)': ['表示中', true], '(C)': [null, false]});
+	// 表示中のタブの中で別の URL へ移動する
+	await tabB.goto(`${origin}/c`);
+	await waitMarks({'(A)': ['タブあり', false], '(B)': [null, false], '(C)': ['表示中', true]});
+
+	// 別のウィンドウで開いたタブも、そのウィンドウで表示中なら印を付ける
+	await page.evaluate(url => chrome.windows.create({url}), `${origin}/b`);
+	await waitMarks({'(A)': ['タブあり', false], '(B)': ['表示中', true], '(C)': ['表示中', true]});
+
+	assert.deepEqual(errors, []);
+});

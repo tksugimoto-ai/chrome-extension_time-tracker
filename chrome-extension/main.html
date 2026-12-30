@@ -47,6 +47,16 @@
 			border-radius: 0.25em;
 			font-size: smaller;
 		}
+		.active-tab {
+			color: white;
+			background-color: dodgerblue;
+			border-color: dodgerblue;
+		}
+		/* 表示中のタブの ToDo の行を目立たせる（計測中の行の背景色と重なっても分かるよう、枠にする） */
+		ul.todo-list > li:has(.active-tab) {
+			outline: 2px solid dodgerblue;
+			outline-offset: -2px;
+		}
 		/* 画面外の ToDo の行はレイアウトを省き、編集モードへの切り替えなどを軽くする */
 		ul.todo-list > li {
 			content-visibility: auto;

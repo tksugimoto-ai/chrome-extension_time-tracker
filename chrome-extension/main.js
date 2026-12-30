@@ -565,12 +565,15 @@ const onMemoLinkClick = e => {
 };
 
 /**
- * 開いているタブの URL の一覧。タブが開く・閉じる・URL が変わるたびに取り直し、使っている部品に知らせる（useSyncExternalStore 用）
+ * 開いているタブの URL と、各ウィンドウで表示中（アクティブ）のタブの URL の一覧。
+ * タブが開く・閉じる・切り替わる・URL が変わるたびに取り直し、使っている部品に知らせる（useSyncExternalStore 用）
  * どの部品も使わないページでは何もしないよう、最初に使われたときに取得とイベントの登録をする
  */
 const openTabUrls = (() => {
 	/** @type {Set<string | undefined>} */
 	let urls = new Set();
+	/** @type {Set<string | undefined>} */
+	let activeUrls = new Set();
 	/** @type {Set<function(): void>} */
 	const listeners = new Set();
 	let started = false;
@@ -586,7 +589,9 @@ const openTabUrls = (() => {
 		try {
 			do {
 				changedWhileQuerying = false;
-				urls = new Set((await chrome.tabs.query({})).map(tab => tab.url));
+				const tabs = await chrome.tabs.query({});
+				urls = new Set(tabs.map(tab => tab.url));
+				activeUrls = new Set(tabs.filter(tab => tab.active).map(tab => tab.url));
 			} while (changedWhileQuerying);
 		} catch (e) {
 			// 途中で失敗しても、それまでに取れた一覧は表示に使う
@@ -599,7 +604,7 @@ const openTabUrls = (() => {
 	};
 	const start = () => {
 		started = true;
-		[chrome.tabs.onCreated, chrome.tabs.onRemoved, chrome.tabs.onReplaced].forEach(event => event.addListener(refresh));
+		[chrome.tabs.onCreated, chrome.tabs.onRemoved, chrome.tabs.onReplaced, chrome.tabs.onActivated].forEach(event => event.addListener(refresh));
 		chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
 			if (changeInfo.url !== undefined) refresh();
 		});
@@ -614,6 +619,8 @@ const openTabUrls = (() => {
 		},
 		/** @param {string} url */
 		has: url => urls.has(url),
+		/** @param {string} url */
+		isActive: url => activeUrls.has(url),
 	};
 })();
 
@@ -630,7 +637,7 @@ const normalizeUrl = url => {
 };
 
 /**
- * メモの URL のリンク。その URL のタブが開いていれば印を付ける
+ * メモの URL のリンク。その URL のタブが開いていれば印を付ける。どれかのウィンドウで表示中のタブなら、行ごと目立たせる印にする
  * @param {{
  * 	url: string;
  * 	text: string;
@@ -638,7 +645,7 @@ const normalizeUrl = url => {
  */
 const MemoLink = ({url, text}) => {
 	const href = normalizeUrl(url);
-	const isOpen = useSyncExternalStore(openTabUrls.subscribe, () => openTabUrls.has(href));
+	const tabState = useSyncExternalStore(openTabUrls.subscribe, () => openTabUrls.isActive(href) ? 'active' : openTabUrls.has(href) ? 'open' : undefined);
 	return createElement(
 		React.Fragment,
 		{},
@@ -647,7 +654,10 @@ const MemoLink = ({url, text}) => {
 			target: '_blank',
 			onClick: onMemoLinkClick,
 		}, text),
-		isOpen && createElement('span', {
+		tabState === 'active' ? createElement('span', {
+			className: 'open-tab active-tab',
+			title: 'この URL のタブを表示中です',
+		}, '表示中') : tabState === 'open' && createElement('span', {
 			className: 'open-tab',
 			title: 'この URL のタブが開いています（リンクのクリックで切り替えます）',
 		}, 'タブあり'),
