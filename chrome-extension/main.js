@@ -579,6 +579,8 @@ const openTabUrls = (() => {
 	let started = false;
 	let querying = false;
 	let changedWhileQuerying = false;
+	/** getSnapshot で返す一覧。中身が変わったときだけ差し替え、読む部品（App 全体）を無駄に描き直さない */
+	let snapshot = urls;
 	// ウィンドウを閉じたときなど、イベントが続けて来ても取得は 1 つずつにする（古い結果で上書きしないように）
 	const refresh = async () => {
 		if (querying) {
@@ -600,6 +602,7 @@ const openTabUrls = (() => {
 			// 取得に失敗しても、次のイベントで取り直せるようにする
 			querying = false;
 		}
+		if (urls.size !== snapshot.size || [...urls].some(url => !snapshot.has(url))) snapshot = urls;
 		listeners.forEach(listener => listener());
 	};
 	const start = () => {
@@ -611,6 +614,8 @@ const openTabUrls = (() => {
 		refresh();
 	};
 	return {
+		/** 一覧が変わったときだけ別のオブジェクトになる（useSyncExternalStore の getSnapshot 用） */
+		getSnapshot: () => snapshot,
 		/** @param {function(): void} listener */
 		subscribe: listener => {
 			if (!started) start();
@@ -623,6 +628,12 @@ const openTabUrls = (() => {
 		isActive: url => activeUrls.has(url),
 	};
 })();
+
+/**
+ * メモが URL だけか（URL ならリンクにする）
+ * @param {string | undefined} memo
+ */
+const isUrlMemo = memo => !!memo?.match(/^http[^ ]+$/);
 
 /**
  * タブの URL と比べられるように正規化する（a 要素の href と同じ形）。URL として読めなければそのまま
@@ -703,7 +714,7 @@ export const TodoRow = ({
 	showSubtotal,
 	onGroupChanged,
 }) => {
-	const hasUrlMemo = !!todo.memo?.match(/^http[^ ]+$/);
+	const hasUrlMemo = isUrlMemo(todo.memo);
 	const i = todos.indexOf(todo);
 	return createElement(
 		React.Fragment,
@@ -1086,6 +1097,8 @@ const App = () => {
 	const [newTodoGroup, setNewTodoGroup] = useState('');
 	// 古い ToDo を表示しているグループ（グループなしは undefined）。開き直すと畳んだ状態に戻る
 	const [expandedTodoLists, setExpandedTodoLists] = useState(() => new Set());
+	// メモの URL のタブが開いている ToDo は畳まない。タブが開く・閉じるたびに描き直す
+	const openUrls = useSyncExternalStore(openTabUrls.subscribe, openTabUrls.getSnapshot);
 	/**
 	 * 直前の変更を元に戻すための表示。間違えて変えたときに、何をどう変えたかを見せて戻せるようにする
 	 * isValid が false の間（対象の ToDo を消した・その後に変えたなど）は、戻すと別の状態を壊すので出さない
@@ -1530,14 +1543,15 @@ const App = () => {
 				const createList = (list, listKey) => {
 					if (list.length === 0) return createElement('ul', {}, createElement('li', {}, 'ToDoなし'));
 					// グループごとの一覧では、計測したことのある ToDo のうち最後に計測した日時が新しいもの・計測したことがない ToDo・計測中の ToDo・
-					// 期限切れか期限が近い ToDo（期限を管理するとき）だけを表示し、残りは畳む。並び順は変えない
+					// 期限切れか期限が近い ToDo（期限を管理するとき）・メモの URL のタブが開いている ToDo だけを表示し、残りは畳む。並び順は変えない
 					// グループを使わないときは畳まずに全件表示する
 					// 同じ分類・タイトルの ToDo は先頭の ToDo に集計されるので、先頭の日時を使う
 					const lastWorkedAts = new Map(list.map(todo => [todo, todoWorkTimes[todoIndexByKey.get(todoKeyOf(todo))].lastWorkedAt]));
 					const recentTodos = new Set(list.filter(todo => lastWorkedAts.get(todo) !== undefined)
 						.toSorted((a, b) => lastWorkedAts.get(b) - lastWorkedAts.get(a)).slice(0, recentTodoCount));
 					const collapsedList = !usingTodoGroup ? list : list.filter(todo => recentTodos.has(todo) || lastWorkedAts.get(todo) === undefined || todoKeyOf(todo) === currentKey
-						|| (usingTodoDeadline && !!todo.deadline && todo.deadline < Date.now() + closeToDeadlineMs));
+						|| (usingTodoDeadline && !!todo.deadline && todo.deadline < Date.now() + closeToDeadlineMs)
+						|| (isUrlMemo(todo.memo) && openUrls.has(normalizeUrl(todo.memo))));
 					const oldTodoCount = list.length - collapsedList.length;
 					const isExpanded = expandedTodoLists.has(listKey);
 					const visibleList = isExpanded ? list : collapsedList;
