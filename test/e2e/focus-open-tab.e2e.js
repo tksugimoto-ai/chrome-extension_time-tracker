@@ -142,9 +142,29 @@ test('表示中のタブの ToDo に印が付き、行が目立つ。タブの�
 	await tabB.goto(`${origin}/c`);
 	await waitMarks({'(A)': ['タブあり', false], '(B)': [null, false], '(C)': ['表示中', true]});
 
+	// 同じ URL のタブが 2 つあるとき、表示中のタブをもう一方に切り替えても印は付いたまま
+	// （裏に回ったタブが同じ URL でも、表示中のタブがあるので「表示中」）
+	const tabC2 = await ctx.newPage();
+	await tabC2.goto(`${origin}/c`);
+	await tabC2.bringToFront();
+	await waitMarks({'(A)': ['タブあり', false], '(B)': [null, false], '(C)': ['表示中', true]});
+	await tabB.bringToFront();
+	await waitMarks({'(A)': ['タブあり', false], '(B)': [null, false], '(C)': ['表示中', true]});
+	// 同じ URL のタブのどちらも表示中でなくなると「タブあり」に戻る
+	await tabA.bringToFront();
+	await waitMarks({'(A)': ['表示中', true], '(B)': [null, false], '(C)': ['タブあり', false]});
+	// 表示中の同じ URL のタブを閉じても、もう一方が開いていれば「タブあり」のまま
+	await tabC2.bringToFront();
+	await waitMarks({'(A)': ['タブあり', false], '(B)': [null, false], '(C)': ['表示中', true]});
+	await tabC2.close();
+	await tabB.bringToFront();
+	await waitMarks({'(A)': ['タブあり', false], '(B)': [null, false], '(C)': ['表示中', true]});
+	await tabA.bringToFront();
+	await waitMarks({'(A)': ['表示中', true], '(B)': [null, false], '(C)': ['タブあり', false]});
+
 	// 別のウィンドウで開いたタブも、そのウィンドウで表示中なら印を付ける
 	await page.evaluate(url => chrome.windows.create({url}), `${origin}/b`);
-	await waitMarks({'(A)': ['タブあり', false], '(B)': ['表示中', true], '(C)': ['表示中', true]});
+	await waitMarks({'(A)': ['表示中', true], '(B)': ['表示中', true], '(C)': ['タブあり', false]});
 
 	assert.deepEqual(errors, []);
 });
