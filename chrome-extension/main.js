@@ -298,11 +298,12 @@ export const LazyInput = ({
 
 /**
  * 選択肢をフォーカスされたときに初めて作る select
+ * フォーカスが外れたら選択肢を戻す（選択肢が増えて広がった幅を、同じ行のほかの表示がずれたままにならないよう戻す）
  * ToDo の全行に置いても、選択肢の DOM を作らないので軽い。それまでは選んでいる値の選択肢だけを作る
  * @param {{
  * 	value: string;
  * 	options: {value: string, label: string}[];
- * } & Object<string, any>} param0 そのほかは select にそのまま渡す（onFocus・onMouseDown はこの部品が使うので渡せない）
+ * } & Object<string, any>} param0 そのほかは select にそのまま渡す（onFocus・onMouseDown・onBlur はこの部品が使うので渡せない）
  */
 const LazySelect = ({
 	value,
@@ -317,6 +318,7 @@ const LazySelect = ({
 		// クリックでも開く前にフォーカスされるが、念のため押したときにも作る
 		onFocus: ready,
 		onMouseDown: ready,
+		onBlur: () => setReady(false),
 	}, (isReady ? options : options.filter(option => option.value === value)).map(option => createElement('option', {
 		key: option.value,
 		value: option.value,

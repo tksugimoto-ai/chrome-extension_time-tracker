@@ -279,6 +279,10 @@ describe('TodoRow', () => {
 		assert.deepEqual(await groupSelect.locator('option').allTextContents(), ['A']);
 		await groupSelect.focus();
 		assert.deepEqual(await groupSelect.locator('option').allTextContents(), ['A', 'B', '(グループなし)']);
+		// フォーカスが外れたら選択肢を戻す（広がった幅を戻す）
+		await groupSelect.blur();
+		assert.deepEqual(await groupSelect.locator('option').allTextContents(), ['A']);
+		await groupSelect.focus();
 		await groupSelect.selectOption('B');
 		assert.equal((await todo()).group, 'B');
 		assert.equal(await saveCount(), 1);
