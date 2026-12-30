@@ -747,6 +747,9 @@ export const TodoRow = ({
 			{
 				value: todoGroups.includes(todo.group ?? '') ? todo.group : '',
 				options: [...todoGroups, ''].map(todoGroup => ({value: todoGroup, label: todoGroup || groupNothingName})),
+				style: {
+					userSelect: 'none', // TODO listをコピーしやすくするため
+				},
 				onChange: e => {
 					const prevGroup = todo.group;
 					// FIXME: mutableをやめる
