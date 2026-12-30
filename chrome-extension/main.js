@@ -1531,7 +1531,7 @@ const App = () => {
 					const oldTodoCount = list.length - collapsedList.length;
 					const isExpanded = expandedTodoLists.has(listKey);
 					const visibleList = isExpanded ? list : collapsedList;
-					return createElement('ul', {}, visibleList.map((todo) => {
+					return createElement('ul', {className: 'todo-list'}, visibleList.map((todo) => {
 						const i = todos.indexOf(todo);
 						const todoWorkTimeTatal = todoWorkTimes[i].total;
 						const key = todoKeyOf(todo);
