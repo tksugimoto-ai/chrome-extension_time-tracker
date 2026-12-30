@@ -656,7 +656,7 @@ const MemoLink = ({url, text}) => {
 		}, text),
 		tabState === 'active' ? createElement('span', {
 			className: 'open-tab active-tab',
-			title: 'この URL のタブを表示中です',
+			title: 'この URL のタブを表示中です（リンクのクリックで切り替えます）',
 		}, '表示中') : tabState === 'open' && createElement('span', {
 			className: 'open-tab',
 			title: 'この URL のタブが開いています（リンクのクリックで切り替えます）',
