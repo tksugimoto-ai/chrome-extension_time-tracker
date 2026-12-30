@@ -6,6 +6,12 @@ import assert from 'node:assert/strict';
 import {launchExtension, readStorage, resetStorage} from './extension.js';
 import {groupRecordsByKey} from '../../chrome-extension/record-storage.js';
 
+/** グループのプルダウンは、フォーカスしてから選択肢を作るので、人と同じくフォーカスしてから選ぶ */
+const selectGroup = async (select, value) => {
+	await select.focus();
+	await select.selectOption(value);
+};
+
 test('ToDo のグループの変更を元に戻せる', async () => {
 	const {ctx, base, errors} = await launchExtension();
 	const now = Date.now();
@@ -50,7 +56,7 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 	assert.equal(await shownUnder(), 'A');
 
 	// A → B: 移動先が畳まれていても開いて見せる
-	await groupSelect.selectOption('B');
+	await selectGroup(groupSelect, 'B');
 	await bar.waitFor();
 	assert.equal(await message.innerText(), '「開発(移す)」を「A」から「B」へ移動しました');
 	assert.equal(await storedGroup(), 'B');
@@ -63,7 +69,7 @@ test('ToDo のグループの変更を元に戻せる', async () => {
 	assert.equal(await shownUnder(), 'A');
 
 	// グループなしへ移して、× で閉じる（戻さない）
-	await groupSelect.selectOption('');
+	await selectGroup(groupSelect, '');
 	assert.equal(await message.innerText(), '「開発(移す)」を「A」から「(グループなし)」へ移動しました');
 	await bar.getByRole('button', {name: '×'}).click();
 	assert.equal(await bar.count(), 0);
@@ -93,22 +99,22 @@ test('戻すと別の変更を壊すときは「元に戻す」を出さない',
 	const rowOf = title => page.locator('li', {has: page.locator(`input[value="${title}"]`)});
 
 	// 移動元のグループの名前を変えたら出さない（戻すと、なくなった名前のグループに入る）
-	await rowOf('x').locator('select').first().selectOption('B');
+	await selectGroup(rowOf('x').locator('select').first(), 'B');
 	await bar.waitFor();
 	promptAnswer = 'A2';
 	await page.locator('h3', {hasText: 'A'}).getByRole('button', {name: '名前変更'}).click();
 	await bar.waitFor({state: 'detached'});
 
 	// 移した ToDo を消したら出さない
-	await rowOf('y').locator('select').first().selectOption('B');
+	await selectGroup(rowOf('y').locator('select').first(), 'B');
 	await bar.waitFor();
 	await rowOf('y').getByRole('button', {name: '削除'}).click();
 	await bar.waitFor({state: 'detached'});
 
 	// 同じ ToDo をもう一度移したら、最後の移動を出す
-	await rowOf('x').locator('select').first().selectOption('');
+	await selectGroup(rowOf('x').locator('select').first(), '');
 	assert.equal(await message.innerText(), '「開発(x)」を「B」から「(グループなし)」へ移動しました');
-	await rowOf('x').locator('select').first().selectOption('A2');
+	await selectGroup(rowOf('x').locator('select').first(), 'A2');
 	assert.equal(await message.innerText(), '「開発(x)」を「(グループなし)」から「A2」へ移動しました');
 
 	assert.deepEqual(errors, []);
@@ -129,7 +135,7 @@ test('グループ一覧にない名前のグループも、そのまま戻す',
 	await page.locator('h3', {hasText: 'B'}).waitFor();
 	await page.getByRole('button', {name: '編集モード'}).nth(1).click();
 	const bar = page.getByRole('status');
-	await page.locator('li', {has: page.locator('input[value="x"]')}).locator('select').first().selectOption('A');
+	await selectGroup(page.locator('li', {has: page.locator('input[value="x"]')}).locator('select').first(), 'A');
 	assert.equal(await bar.locator('span').innerText(), '「開発(x)」を「(グループなし)」から「A」へ移動しました');
 	await bar.getByRole('button', {name: '元に戻す'}).click();
 	assert.equal((await readStorage(page)).todo[0].group, 'X');
@@ -151,7 +157,7 @@ test('ToDo の名前が長く幅が狭くても、表示は 1 行でページの
 	await page.reload();
 	await page.locator('h3', {hasText: 'B'}).waitFor();
 	await page.getByRole('button', {name: '編集モード'}).nth(1).click();
-	await page.locator('li', {has: page.locator(`input[value="${title}"]`)}).locator('select').first().selectOption('B');
+	await selectGroup(page.locator('li', {has: page.locator(`input[value="${title}"]`)}).locator('select').first(), 'B');
 	const bar = page.getByRole('status');
 	await bar.waitFor();
 	const {barHeight, paddingBottom, buttonsVisible} = await bar.evaluate(bar => ({

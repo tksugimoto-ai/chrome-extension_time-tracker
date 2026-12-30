@@ -246,6 +246,7 @@ describe('TodoRow', () => {
 			todoWorkTimeTatal: 1800,
 			isDuplicate: false,
 			showSubtotal: window.spy('showSubtotal'),
+			onGroupChanged: window.spy('onGroupChanged'),
 			...props,
 		}));
 	}, {todo, props});
@@ -269,6 +270,23 @@ describe('TodoRow', () => {
 		assert.equal(await link.getAttribute('href'), 'https://example.com/issues/1');
 		assert.equal(await link.getAttribute('target'), '_blank');
 		assert.match(await text(), /※分類・タイトルが重複/);
+	});
+
+	test('表示モード: グループを変えられる。選択肢はフォーカスしてから作り、メモの URL はリンクのまま', async () => {
+		await mount({type: '開発', title: 'Issue', memo: 'https://example.com/issues/1', group: 'A'}, {usingTodoGroup: true});
+		assert.equal(await container.getByRole('link').textContent(), '(Issue)');
+		const groupSelect = container.locator('select');
+		assert.deepEqual(await groupSelect.locator('option').allTextContents(), ['A']);
+		await groupSelect.focus();
+		assert.deepEqual(await groupSelect.locator('option').allTextContents(), ['A', 'B', '(グループなし)']);
+		// フォーカスが外れたら選択肢を戻す（広がった幅を戻す）
+		await groupSelect.blur();
+		assert.deepEqual(await groupSelect.locator('option').allTextContents(), ['A']);
+		await groupSelect.focus();
+		await groupSelect.selectOption('B');
+		assert.equal((await todo()).group, 'B');
+		assert.equal(await saveCount(), 1);
+		assert.deepEqual((await calls('onGroupChanged')).map(([, prevGroup]) => prevGroup), ['A']);
 	});
 
 	test('表示モード: 期限と見積もりを出す。期限切れ (今日を含む) と 3 日以内は目立たせる', async () => {
@@ -298,6 +316,7 @@ describe('TodoRow', () => {
 	test('編集モード: グループ・分類・タイトル・メモ・見積もり・期限を変えて saveTodo を呼ぶ', async () => {
 		await mount({type: '開発', title: 'レビュー', group: 'A'}, {isTodoEditMode: true, usingTodoGroup: true, usingTodoDeadline: true, usingTodoEstimation: true});
 		const [groupSelect, typeSelect] = [container.locator('select').nth(0), container.locator('select').nth(1)];
+		await groupSelect.focus();
 		assert.deepEqual(await groupSelect.locator('option').allTextContents(), ['A', 'B', '(グループなし)']);
 		await groupSelect.selectOption('');
 		assert.equal((await todo()).group, undefined);
