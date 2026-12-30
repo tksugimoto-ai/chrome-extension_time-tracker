@@ -586,7 +586,9 @@ const openTabUrls = (() => {
 		try {
 			do {
 				changedWhileQuerying = false;
-				urls = new Set((await chrome.tabs.query({})).map(tab => tab.url));
+				const next = new Set((await chrome.tabs.query({})).map(tab => tab.url));
+				// 一覧が変わらなければ同じ Set のままにし、getSnapshot で読む部品（App 全体）を描き直さない
+				if (next.size !== urls.size || [...next].some(url => !urls.has(url))) urls = next;
 			} while (changedWhileQuerying);
 		} catch (e) {
 			// 途中で失敗しても、それまでに取れた一覧は表示に使う
