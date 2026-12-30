@@ -296,6 +296,33 @@ export const LazyInput = ({
 	});
 };
 
+/**
+ * 選択肢をフォーカスされたときに初めて作る select
+ * ToDo の全行に置いても、選択肢の DOM を作らないので軽い。それまでは選んでいる値の選択肢だけを作る
+ * @param {{
+ * 	value: string;
+ * 	options: {value: string, label: string}[];
+ * } & Object<string, any>} param0 そのほかは select にそのまま渡す
+ */
+const LazySelect = ({
+	value,
+	options,
+	...props
+}) => {
+	const [isReady, setReady] = useState(false);
+	const ready = () => setReady(true);
+	return createElement('select', {
+		...props,
+		value,
+		// クリックでも開く前にフォーカスされるが、念のため押したときにも作る
+		onFocus: ready,
+		onMouseDown: ready,
+	}, (isReady ? options : options.filter(option => option.value === value)).map(option => createElement('option', {
+		key: option.value,
+		value: option.value,
+	}, option.label)));
+};
+
 const titleSize = 40;
 
 /**
@@ -714,10 +741,12 @@ export const TodoRow = ({
 			},
 			'削除',
 		),
-		(usingTodoGroup && isTodoEditMode) && createElement(
-			'select',
+		// グループは表示モードでも変えられる（メモの URL をリンクのまま使えるように）
+		usingTodoGroup && createElement(
+			LazySelect,
 			{
-				value: todoGroups.includes(todo.group ?? '') ? todo.group : '',
+				value: todo.group && todoGroups.includes(todo.group) ? todo.group : '',
+				options: [...todoGroups, ''].map(todoGroup => ({value: todoGroup, label: todoGroup || groupNothingName})),
 				onChange: e => {
 					const prevGroup = todo.group;
 					// FIXME: mutableをやめる
@@ -726,12 +755,6 @@ export const TodoRow = ({
 					onGroupChanged?.(todo, prevGroup);
 				},
 			},
-			[...todoGroups, ''].map((todoGroup, i) => {
-				return createElement('option', {
-					key: i,
-					value: todoGroup,
-				}, todoGroup || groupNothingName);
-			}),
 		),
 		createElement(
 			'button',
